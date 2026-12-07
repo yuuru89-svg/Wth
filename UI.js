@@ -1,0 +1,123 @@
+import { UI, DEBUG } from '../config.js';
+import VirtualJoystick from '../ui/VirtualJoystick.js';
+
+// UI: screen-space overlay scene (joystick + fullscreen button). It runs in
+// parallel with the Game scene and has its own camera, so world zoom/scroll
+// never affects it.
+export default class UIScene extends Phaser.Scene {
+  constructor() {
+    super('UI');
+  }
+
+  create() {
+    this.joystick = new VirtualJoystick(this);
+    this.createFullscreenButton();
+    if (DEBUG) this.createDebugText();
+
+    this.scale.on('resize', this.layout, this);
+    this.events.once('shutdown', () => {
+      this.scale.off('resize', this.layout, this);
+      this.scale.off('enterfullscreen', this.onFullscreenChange, this);
+      this.scale.off('leavefullscreen', this.onFullscreenChange, this);
+    });
+    this.layout(this.scale.gameSize);
+  }
+
+  // Layout is recomputed on every resize / orientation change.
+  layout(size) {
+    const { width, height } = size || this.scale;
+    this.joystick.layout(width, height);
+
+    const s = UI.BUTTON_SIZE;
+    const x = width - UI.BUTTON_MARGIN - s / 2;
+    const y = UI.BUTTON_MARGIN + s / 2;
+    this.fsButton.setPosition(x, y);
+    this.fsButton.setSize(s + 16, s + 16);                     // generous touch target
+    if (this.fsButton.input && this.fsButton.input.hitArea) {
+      this.fsButton.input.hitArea.setSize(s + 16, s + 16);
+    }
+  }
+
+  // ---- Fullscreen button ----------------------------------------------------
+  // Fullscreen hides the browser bars and lets Android lock landscape.
+  createFullscreenButton() {
+    const s = UI.BUTTON_SIZE;
+    const c = this.add.container(0, 0).setDepth(UI.DEPTH);
+    this.fsBg = this.add.graphics();
+    this.fsBg.fillStyle(0x000000, 0.35).fillRoundedRect(-s / 2, -s / 2, s, s, 12);
+    this.fsBg.lineStyle(2, 0xffffff, 0.5).strokeRoundedRect(-s / 2, -s / 2, s, s, 12);
+    this.fsIcon = this.add.graphics();
+    c.add([this.fsBg, this.fsIcon]);
+    c.setSize(s + 16, s + 16);
+    c.setInteractive({ useHandCursor: true });
+    // pointerup (not down): browsers only allow fullscreen from "user activation".
+    c.on('pointerup', () => this.toggleFullscreen());
+    this.fsButton = c;
+    this.drawFullscreenIcon();
+
+    this.scale.on('enterfullscreen', this.onFullscreenChange, this);
+    this.scale.on('leavefullscreen', this.onFullscreenChange, this);
+  }
+
+  drawFullscreenIcon() {
+    const g = this.fsIcon;
+    const full = this.scale.isFullscreen;
+    const a = 12;      // outer half-size
+    const b = 5;       // corner arm length
+    g.clear().lineStyle(3, 0xffffff, 0.9);
+    const corner = (sx, sy) => {
+      const ox = full ? sx * (a - b) : sx * a;
+      const oy = full ? sy * (a - b) : sy * a;
+      g.beginPath();
+      g.moveTo(ox - sx * (full ? -b : b), oy);
+      g.lineTo(ox, oy);
+      g.lineTo(ox, oy - sy * (full ? -b : b));
+      g.strokePath();
+    };
+    corner(-1, -1); corner(1, -1); corner(-1, 1); corner(1, 1);
+  }
+
+  toggleFullscreen() {
+    if (this.scale.isFullscreen) {
+      this.scale.stopFullscreen();
+    } else {
+      this.scale.startFullscreen();
+    }
+  }
+
+  onFullscreenChange() {
+    this.drawFullscreenIcon();
+    const orientation = screen.orientation;
+    try {
+      if (this.scale.isFullscreen) {
+        if (orientation && orientation.lock) orientation.lock('landscape').catch(() => {});
+      } else if (orientation && orientation.unlock) {
+        orientation.unlock();
+      }
+    } catch (e) { /* not supported (desktop / iOS): ignore */ }
+    this.time.delayedCall(250, () => this.scale.refresh());
+  }
+
+  // ---- Debug overlay (?debug=1) --------------------------------------------
+  createDebugText() {
+    this.debugText = this.add.text(8, 6, '', {
+      fontFamily: 'monospace', fontSize: '12px', color: '#ffffff',
+      backgroundColor: 'rgba(0,0,0,0.5)', padding: { x: 4, y: 2 },
+    }).setDepth(UI.DEPTH + 5);
+    this.time.addEvent({ delay: 250, loop: true, callback: () => this.updateDebugText() });
+  }
+
+  updateDebugText() {
+    const game = this.scene.get('Game');
+    const p = game && game.player;
+    if (!p) return;
+    const cam = game.cameras.main;
+    const j = this.joystick;
+    this.debugText.setText([
+      `fps ${this.game.loop.actualFps.toFixed(0)}  zoom ${cam.zoom.toFixed(2)}`,
+      `pos ${p.x.toFixed(0)},${p.y.toFixed(0)}  face ${p.facing}`,
+      `joy ${j.active ? 'on ' : 'off'} ${j.x.toFixed(2)},${j.y.toFixed(2)}`,
+      `screen ${this.scale.width}x${this.scale.height}`,
+    ]);
+  }
+}
