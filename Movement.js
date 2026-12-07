@@ -1,4 +1,4 @@
-import { KEYS } from '../config.js';
+import { KEYS } from './config.js';
 
 // MovementSystem: turns raw input (keyboard + virtual joystick) into ONE
 // direction vector. It knows nothing about the player, physics or the map,

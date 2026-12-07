@@ -1,4 +1,4 @@
-import { JOYSTICK, UI } from '../config.js';
+import { JOYSTICK, UI } from './config.js';
 
 const EIGHTH = Math.PI / 4;
 

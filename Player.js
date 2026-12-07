@@ -1,4 +1,4 @@
-import { PLAYER, DEPTH } from '../config.js';
+import { PLAYER, DEPTH } from './config.js';
 
 // Player: a physics sprite that asks the MovementSystem where to go and
 // handles velocity, facing and animation. All gameplay "life sim" systems of
@@ -8,7 +8,7 @@ export default class Player extends Phaser.Physics.Arcade.Sprite {
    * @param {Phaser.Scene} scene
    * @param {number} x
    * @param {number} y
-   * @param {import('../systems/Movement.js').default} movement
+   * @param {import('./Movement.js').default} movement
    */
   constructor(scene, x, y, movement) {
     super(scene, x, y, 'player', 0);

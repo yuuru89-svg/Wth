@@ -1,8 +1,8 @@
 import { DEBUG } from './config.js';
-import Boot from './scenes/Boot.js';
-import Game from './scenes/Game.js';
-import UI from './scenes/UI.js';
-import { showFatal } from './ui/fatal.js';
+import Boot from './Boot.js';
+import Game from './Game.js';
+import UI from './UI.js';
+import { showFatal } from './fatal.js';
 
 // Phaser itself is loaded by a classic <script> tag in index.html (global `Phaser`).
 

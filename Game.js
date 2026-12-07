@@ -1,6 +1,6 @@
-import { TILE_SIZE, CAMERA, DEPTH, DEBUG } from '../config.js';
-import Player from '../entities/Player.js';
-import MovementSystem from '../systems/Movement.js';
+import { TILE_SIZE, CAMERA, DEPTH, DEBUG } from './config.js';
+import Player from './Player.js';
+import MovementSystem from './Movement.js';
 
 // Game: builds the world (tilemap, collisions), spawns the player and sets up
 // the camera. Per-frame movement logic lives in Player + MovementSystem.

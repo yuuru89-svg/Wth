@@ -1,5 +1,5 @@
-import { UI, DEBUG } from '../config.js';
-import VirtualJoystick from '../ui/VirtualJoystick.js';
+import { UI, DEBUG } from './config.js';
+import VirtualJoystick from './VirtualJoystick.js';
 
 // UI: screen-space overlay scene (joystick + fullscreen button). It runs in
 // parallel with the Game scene and has its own camera, so world zoom/scroll

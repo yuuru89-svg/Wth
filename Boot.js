@@ -1,5 +1,5 @@
-import { PLAYER } from '../config.js';
-import { showFatal } from '../ui/fatal.js';
+import { PLAYER } from './config.js';
+import { showFatal } from './fatal.js';
 
 // Boot: loads every asset (with a loading bar), builds the animations, then
 // hands over to the Game scene.
@@ -18,9 +18,9 @@ export default class Boot extends Phaser.Scene {
     });
 
     // Paths are relative so the game works from a GitHub Pages sub-path (/repo-name/).
-    this.load.image('tiles', 'assets/tiles/tileset.png');
-    this.load.tilemapTiledJSON('town', 'assets/maps/town.json');
-    this.load.spritesheet('player', 'assets/characters/player.png', {
+    this.load.image('tiles', 'tileset.png');
+    this.load.tilemapTiledJSON('town', 'town.json');
+    this.load.spritesheet('player', 'player.png', {
       frameWidth: PLAYER.FRAME_SIZE,
       frameHeight: PLAYER.FRAME_SIZE,
     });
