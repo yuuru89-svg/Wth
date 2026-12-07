@@ -1,3 +1,10 @@
+/* Pixel font for the HUD and menus (SIL Open Font License, see assets/fonts). */
+@font-face {
+  font-family: "Press Start 2P";
+  src: url("assets/fonts/PressStart2P.woff2") format("woff2");
+  font-display: block;
+}
+
 /* Full-screen, scroll-proof, zoom-proof layout for a touch game. */
 *, *::before, *::after {
   box-sizing: border-box;
