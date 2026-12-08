@@ -3,6 +3,7 @@ import { ACTIVITIES } from '../data/activities.js';
 import Calendar from './Calendar.js';
 import TimeSystem from './TimeSystem.js';
 import Energy from './Energy.js';
+import RestSystem from './Rest.js';
 import SleepSystem from './Sleep.js';
 import ActivityTimeSystem from './ActivityTime.js';
 import MenuManager from './MenuManager.js';
@@ -30,10 +31,17 @@ export function createSystems() {
     maxFrameDeltaMs: TIME.MAX_FRAME_DELTA_MS,
   });
 
-  const energy = new Energy({ max: ENERGY.MAX, start: ENERGY.START });
+  const energy = new Energy({
+    max: ENERGY.MAX,
+    start: ENERGY.START,
+    config: ENERGY,
+    gameMsPerRealMs: time.gameMsPerRealMs,
+  });
+  const rest = new RestSystem(energy);
   const sleep = new SleepSystem({ time, energy, config: SLEEP });
+  sleep.on('slept', () => rest.stop());               // sleeping ends any rest
   const activities = new ActivityTimeSystem({ time, activities: ACTIVITIES });
   const menus = new MenuManager(time);
 
-  return { calendar, time, energy, sleep, activities, menus };
+  return { calendar, time, energy, rest, sleep, activities, menus };
 }

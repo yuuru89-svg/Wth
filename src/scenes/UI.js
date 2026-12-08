@@ -1,9 +1,10 @@
-import { UI, DEBUG } from '../config.js';
+import { UI, DEBUG, KEYS } from '../config.js';
 import VirtualJoystick from '../ui/VirtualJoystick.js';
+import RunButton from '../ui/RunButton.js';
 import Hud from '../ui/Hud.js';
 import GameMenu from '../ui/GameMenu.js';
 
-// UI: screen-space overlay scene (HUD, joystick, menu + fullscreen buttons).
+// UI: screen-space overlay scene (HUD, joystick, run button, menu + fullscreen buttons).
 // It runs in parallel with the Game scene and has its own camera, so world
 // zoom/scroll never affects it.
 export default class UIScene extends Phaser.Scene {
@@ -16,20 +17,28 @@ export default class UIScene extends Phaser.Scene {
     this.systems = systems;
 
     this.joystick = new VirtualJoystick(this);
+    this.runButton = new RunButton(this, systems);
     this.hud = new Hud(this, systems);
     this.menu = new GameMenu(this, systems);
     this.createFullscreenButton();
     this.createMenuButton();
     if (DEBUG) this.createDebugText();
 
-    // Opening a menu must stop the joystick (a finger may still be on it).
-    const onMenuOpen = () => this.joystick.reset();
+    // Opening a menu must stop the joystick and RUN (a finger may still be on them).
+    const onMenuOpen = () => {
+      this.joystick.reset();
+      this.runButton.reset();
+    };
     systems.menus.on('open', onMenuOpen);
 
-    // Keyboard: M or ESC toggles the menu.
+    // Keyboard: M or ESC toggles the menu, R toggles resting (Shift = run, see Movement.js).
     const kb = this.input.keyboard;
-    this.menuKeys = [kb.addKey('M', false), kb.addKey('ESC', false)];
+    this.menuKeys = KEYS.MENU.map((name) => kb.addKey(name, false));
     this.menuKeys.forEach((k) => k.on('down', () => this.menu.toggle()));
+    this.restKeys = KEYS.REST.map((name) => kb.addKey(name, false));
+    this.restKeys.forEach((k) => k.on('down', () => {
+      if (!systems.menus.isOpen) systems.rest.toggle();
+    }));
 
     this.scale.on('resize', this.layout, this);
     this.events.once('shutdown', () => {
@@ -46,6 +55,7 @@ export default class UIScene extends Phaser.Scene {
   layout(size) {
     const { width, height } = size || this.scale;
     this.joystick.layout(width, height);
+    this.runButton.layout(width, height);
 
     const s = UI.BUTTON_SIZE;
     const x = width - UI.BUTTON_MARGIN - s / 2;
@@ -62,6 +72,10 @@ export default class UIScene extends Phaser.Scene {
     this.hud.layout(width, height);
     if (this.debugText) this.debugText.setPosition(8, this.hud.bottom + 6);
     this.menu.relayout();
+  }
+
+  update() {
+    this.runButton.refresh();          // grey out RUN when energy locks running
   }
 
   // ---- Menu button ----------------------------------------------------------
@@ -160,7 +174,8 @@ export default class UIScene extends Phaser.Scene {
     this.debugText.setText([
       `fps ${this.game.loop.actualFps.toFixed(0)}  zoom ${cam.zoom.toFixed(2)}`,
       `pos ${p.x.toFixed(0)},${p.y.toFixed(0)}  face ${p.facing}`,
-      `joy ${j.active ? 'on ' : 'off'} ${j.x.toFixed(2)},${j.y.toFixed(2)}`,
+      `joy ${j.active ? 'on ' : 'off'} ${j.x.toFixed(2)},${j.y.toFixed(2)}  run ${p.isRunning ? 'YES' : 'no'}`,
+      `energy ${this.systems.energy.value.toFixed(1)}${this.systems.energy.exhausted ? ' (exhausted)' : ''}`,
       `screen ${this.scale.width}x${this.scale.height}`,
     ]);
   }

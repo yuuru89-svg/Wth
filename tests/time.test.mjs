@@ -3,6 +3,8 @@
 import assert from 'node:assert/strict';
 import { createSystems } from '../src/systems/GameSystems.js';
 import Calendar from '../src/systems/Calendar.js';
+import { createLightCurve, rgbToHex, darknessOf } from '../src/systems/DayLight.js';
+import { LIGHTING } from '../src/config.js';
 
 let passed = 0;
 function test(name, fn) {
@@ -184,7 +186,7 @@ test('daytime nap skips time, restores energy, does NOT start a new day', () => 
   assert.equal(s.time.now.dayIndex, day0);
   assert.equal(r.newDay, false);
   assert.ok(s.energy.value > e0);
-  assert.equal(s.energy.value, e0 + 16);       // 2 h * 8/h
+  assert.equal(s.energy.value, Math.min(100, e0 + 2 * 120));   // 2 h at 120/h, capped at MAX
 });
 
 test('nap options that would cross midnight are disabled', () => {
@@ -289,6 +291,211 @@ test('activity inside an open menu: time added, menu keeps the clock paused', ()
   assert.ok(s.time.isPaused);
   s.menus.close('menu');
   assert.ok(!s.time.isPaused);
+});
+
+console.log('Energy: running, recovery, exhaustion');
+const E = (s) => s.energy;
+const near = (a, b, eps = 0.01) => assert.ok(Math.abs(a - b) <= eps, `${a} !~ ${b}`);
+
+test('running drains 6 energy per real second', () => {
+  const s = createSystems();
+  E(s).set(100);
+  s.energy.update(10000, { running: true, moving: true });
+  near(E(s).value, 40);
+});
+
+test('walking does NOT change energy (no drain, no regeneration)', () => {
+  const s = createSystems();
+  E(s).set(50);
+  s.energy.update(30000, { running: false, moving: true });
+  assert.equal(E(s).value, 50);
+});
+
+test('standing still regenerates slowly: 24 per game hour = 0.48 per real second', () => {
+  const s = createSystems();
+  E(s).set(10);
+  s.energy.update(10000, { moving: false });
+  near(E(s).value, 10 + 4.8);
+});
+
+test('resting regenerates faster than standing (3x), sleeping faster than resting', () => {
+  const s = createSystems();
+  E(s).set(10);
+  s.energy.update(10000, { resting: true });
+  const restGain = E(s).value - 10;
+  near(restGain, 14.4);
+  E(s).set(10);
+  s.energy.update(10000, { moving: false });
+  const idleGain = E(s).value - 10;
+  near(restGain / idleGain, 3, 0.001);
+  // per game hour: sleeping (nap 120, night 150) vs resting (72) vs standing (24)
+  assert.ok(120 > 72 * 1.5 && 150 > 120 && 72 > 24);
+  E(s).set(0);
+  s.time.ms = 10 * 60 * 60000;
+  s.sleep.sleep('nap-60');
+  assert.equal(E(s).value, 100);               // one hour of sleep: 120 (capped) vs 72 resting
+});
+
+test('no regeneration while running, even if the energy bar is not full', () => {
+  const s = createSystems();
+  E(s).set(50);
+  s.energy.update(1000, { running: true, moving: true, resting: true });   // resting flag must not win over running
+  assert.ok(E(s).value < 50);
+});
+
+test('running stops being available at 0 energy and stays locked until RUN_RESUME_AT', () => {
+  const s = createSystems();
+  E(s).set(3);
+  assert.equal(E(s).canRun, true);
+  s.energy.update(1000, { running: true, moving: true });          // drains 6, hits 0
+  assert.equal(E(s).value, 0);
+  assert.equal(E(s).canRun, false);
+  s.energy.update(10000, { moving: false });                       // +4.8: still below 10
+  assert.equal(E(s).canRun, false);
+  s.energy.update(10000, { moving: false });                       // +4.8 more = 9.6
+  assert.equal(E(s).canRun, false);
+  s.energy.update(2000, { moving: false });                        // >= 10
+  assert.equal(E(s).canRun, true);
+});
+
+test('sleeping unlocks running again', () => {
+  const s = createSystems();
+  E(s).set(0);
+  assert.equal(E(s).canRun, false);
+  s.time.ms = 22 * 60 * 60000;
+  s.sleep.sleep('night');
+  assert.equal(E(s).canRun, true);
+});
+
+test('energy never leaves 0..100 and a zero delta changes nothing', () => {
+  const s = createSystems();
+  E(s).set(1);
+  s.energy.update(60000, { running: true, moving: true });
+  assert.equal(E(s).value, 0);
+  E(s).set(99.9);
+  s.energy.update(600000, { resting: true });
+  assert.equal(E(s).value, 100);
+  const before = E(s).value;
+  s.energy.update(0, { running: true });
+  assert.equal(E(s).value, before);
+});
+
+test("'change' fires on every change so the HUD is always exact", () => {
+  const s = createSystems();
+  const seen = [];
+  s.energy.on('change', (v) => seen.push(v));
+  E(s).set(50);
+  s.energy.update(1000, { running: true, moving: true });
+  assert.deepEqual(seen, [50, 44]);
+});
+
+console.log('Resting');
+test('rest starts, ends when the player moves/stops it, and is refused at full energy', () => {
+  const s = createSystems();
+  assert.equal(s.rest.start(), true);
+  assert.equal(s.rest.active, true);
+  assert.equal(s.rest.start(), false);
+  assert.equal(s.rest.stop(), true);
+  assert.equal(s.rest.active, false);
+  E(s).set(100);
+  assert.equal(s.rest.start(), false);
+});
+
+test('rest ends by itself when energy is full, and when sleeping', () => {
+  const s = createSystems();
+  E(s).set(99);
+  s.rest.start();
+  s.energy.update(5000, { resting: true });
+  assert.equal(s.rest.active, false);
+  E(s).set(20);
+  s.rest.start();
+  s.time.ms = 10 * 60 * 60000;
+  s.sleep.sleep('nap-60');
+  assert.equal(s.rest.active, false);
+});
+
+test('no energy changes while the clock is paused (caller passes 0)', () => {
+  const s = createSystems();
+  E(s).set(20);
+  s.menus.open('menu');
+  const activeMs = s.time.isPaused ? 0 : 1000;      // exactly what Game.update does
+  s.energy.update(activeMs, { resting: true });
+  assert.equal(E(s).value, 20);
+});
+
+console.log('Lighting curve');
+const curve = createLightCurve(LIGHTING.KEYFRAMES);
+const at = (h, m = 0) => curve(h * 60 + m);
+const hex = (c) => rgbToHex(c).toString(16).padStart(6, '0');
+
+test('afternoon is plain bright daylight (white = original art untouched)', () => {
+  for (const h of [12, 13, 14, 15, 16]) assert.equal(hex(at(h)), 'ffffff', `${h}:00`);
+  near(darknessOf(at(14)), 0, 0.001);
+});
+
+test('morning is soft and slightly warm (red >= green >= blue, still bright)', () => {
+  for (const [h, m] of [[7, 0], [8, 30], [9, 0], [11, 59]]) {
+    const c = at(h, m);
+    assert.ok(c.r >= c.g && c.g >= c.b, `${h}:${m} warm`);
+    assert.ok(darknessOf(c) < 0.15, `${h}:${m} bright`);
+  }
+});
+
+test('evening is warm orange/golden and gets steadily darker toward night', () => {
+  for (const [h, m] of [[17, 0], [18, 0], [19, 0], [20, 0], [20, 59]]) {
+    const c = at(h, m);
+    assert.ok(c.r > c.b, `${h}:${m} warm (red > blue)`);
+  }
+  let prev = -1;
+  for (let m = 17 * 60; m <= 22 * 60 + 30; m += 15) {
+    const d = darknessOf(curve(m));
+    assert.ok(d >= prev - 1e-9, `darkness must not decrease at ${m} (${d} < ${prev})`);
+    prev = d;
+  }
+  assert.ok(darknessOf(at(20, 59)) > darknessOf(at(17, 0)) + 0.2);
+});
+
+test('night is dark blue (blue is the strongest channel, dark), steady from 22:30 to 05:00', () => {
+  for (const [h, m] of [[22, 30], [23, 59], [0, 0], [2, 0], [4, 59]]) {
+    const c = at(h, m);
+    assert.ok(c.b > c.r && c.b >= c.g, `${h}:${m} blue`);
+    assert.ok(darknessOf(c) > 0.55, `${h}:${m} dark`);
+    assert.equal(hex(c), '46568c');
+  }
+});
+
+test('transitions are smooth: no jump larger than 0.5 per channel per 0.1 game minute, all day', () => {
+  let prev = curve(0);
+  let maxStep = 0;
+  for (let m = 0.1; m <= 24 * 60 + 0.1; m += 0.1) {
+    const c = curve(m);
+    maxStep = Math.max(maxStep, Math.abs(c.r - prev.r), Math.abs(c.g - prev.g), Math.abs(c.b - prev.b));
+    prev = c;
+  }
+  assert.ok(maxStep < 0.5, `max step ${maxStep}`);
+});
+
+test('wraps at midnight with no seam, and out-of-range minutes are normalised', () => {
+  assert.equal(hex(curve(0)), hex(curve(24 * 60)));
+  assert.equal(hex(curve(-60)), hex(curve(23 * 60)));
+  assert.equal(hex(curve(24 * 60 + 12 * 60)), 'ffffff');
+});
+
+test('the four periods look different from each other', () => {
+  const mid = { morning: at(9), afternoon: at(14), evening: at(19), night: at(2) };
+  const list = Object.values(mid).map(hex);
+  assert.equal(new Set(list).size, 4);
+});
+
+test('lighting follows the real clock after sleeping and activity skips', () => {
+  const s = createSystems();
+  const colorNow = () => hex(curve(s.time.minuteOfDayExact));
+  assert.notEqual(colorNow(), 'ffffff');                  // 06:00 is still dawn-ish
+  s.time.advanceMinutes(8 * 60);                          // work a long shift -> 14:00
+  assert.equal(colorNow(), 'ffffff');
+  s.time.ms = 22 * 60 * 60000;
+  s.sleep.sleep('night');                                 // -> 06:00 next day
+  assert.equal(colorNow(), hex(curve(6 * 60)));
 });
 
 console.log(`\n${passed} passed${process.exitCode ? ', SOME FAILED' : ''}`);

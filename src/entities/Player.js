@@ -17,6 +17,7 @@ export default class Player extends Phaser.Physics.Arcade.Sprite {
 
     this.movement = movement;
     this.facing = 'down';
+    this.isRunning = false;
     this.dir = new Phaser.Math.Vector2();
     this.setDepth(DEPTH.PLAYER);
 
@@ -33,8 +34,18 @@ export default class Player extends Phaser.Physics.Arcade.Sprite {
   }
 
   update() {
+    const systems = this.scene.game.systems;
     const v = this.movement.getVector(this.dir);
-    this.body.setVelocity(v.x * PLAYER.SPEED, v.y * PLAYER.SPEED);
+
+    // Trying to move ends resting.
+    if (this.isMoving && systems.rest.active) systems.rest.stop();
+
+    // Running = moving + run held + still has energy. When energy hits 0 the
+    // Energy system locks running (canRun) and the player is back to walking.
+    this.isRunning = this.isMoving && this.movement.isRunHeld() && systems.energy.canRun;
+    const speed = this.isRunning ? PLAYER.RUN_SPEED : PLAYER.SPEED;
+    this.body.setVelocity(v.x * speed, v.y * speed);
+    this.anims.timeScale = this.isRunning ? PLAYER.RUN_ANIM_SCALE : 1;
 
     if (this.isMoving) {
       this.updateFacing(v);

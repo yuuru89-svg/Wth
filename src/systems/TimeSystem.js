@@ -58,6 +58,11 @@ export default class TimeSystem extends Emitter {
     return Math.floor((this.ms % DAY_MS) / MINUTE_MS);
   }
 
+  /** Minute of the day with the fractional part (0 <= x < 1440). Smooth, for lighting. */
+  get minuteOfDayExact() {
+    return (this.ms % DAY_MS) / MINUTE_MS;
+  }
+
   /** Whole snapshot of "now". Cheap enough to call per minute, not meant for per-frame use. */
   get now() {
     const minuteOfDay = this.minuteOfDay;

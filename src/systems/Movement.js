@@ -20,6 +20,16 @@ export default class MovementSystem {
       left: make(KEYS.LEFT),
       right: make(KEYS.RIGHT),
     };
+    this.runKeys = make(KEYS.RUN);
+  }
+
+  /** True while the player is asking to run: Shift (desktop) or the on-screen RUN button (touch). */
+  isRunHeld() {
+    const systems = this.scene.game.systems;
+    if (systems && systems.menus.isOpen) return false;
+    if (this.isDown(this.runKeys)) return true;
+    const ui = this.scene.scene.get('UI');
+    return !!(ui && ui.runButton && ui.runButton.held);
   }
 
   isDown(list) {

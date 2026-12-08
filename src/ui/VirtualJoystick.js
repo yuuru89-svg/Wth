@@ -68,6 +68,8 @@ export default class VirtualJoystick {
     if (this.pointerId !== null) return;
     const systems = this.scene.game.systems;
     if (systems && systems.menus.isOpen) return;       // menus own the touch input
+    const run = this.scene.runButton;
+    if (run && run.contains(pointer.x, pointer.y)) return;   // a touch on RUN never steers
     const hit = this.radius * JOYSTICK.HIT_SCALE;
     if (Phaser.Math.Distance.Between(pointer.x, pointer.y, this.cx, this.cy) > hit) return;
     this.pointerId = pointer.id;

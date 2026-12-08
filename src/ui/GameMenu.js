@@ -124,7 +124,10 @@ export default class GameMenu {
 
     if (view === 'main') {
       addText('MENU', 16);
-      addButtons([{ label: 'Sleep', onClick: () => this.show('sleep') }], 14);
+      addButtons([
+        { label: 'Sleep', onClick: () => this.show('sleep') },
+        { label: 'Rest', onClick: () => this.startRest() },
+      ], 14);
       addText('Test activities (placeholders for minigames)', 8, '#9fb4ff', 8);
       addButtons(s.activities.list().map((a) => ({
         label: `${a.name}\n${formatDuration(a.durationMinutes)}`,
@@ -176,6 +179,18 @@ export default class GameMenu {
 
   // ---- Actions --------------------------------------------------------------
 
+  // Rest: close the menu (clock resumes) and sit still; energy regenerates faster.
+  // Moving ends it. Refused when energy is already full.
+  startRest() {
+    if (this.systems.energy.value >= this.systems.energy.max) {
+      this.data = { status: 'You are not tired.' };
+      this.rebuild();
+      return;
+    }
+    this.close();
+    this.systems.rest.start();
+  }
+
   runActivity(activityId) {
     const r = this.systems.activities.runInstant(activityId);
     if (!r) return;
@@ -189,6 +204,7 @@ export default class GameMenu {
   doSleep(optionId) {
     if (this.busy) return;
     this.busy = true;
+    this.systems.rest.stop();                       // sleeping ends resting
     this.clear();
     const scene = this.scene;
     const { width, height } = scene.scale;

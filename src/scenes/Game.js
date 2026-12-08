@@ -1,6 +1,7 @@
 import { TILE_SIZE, CAMERA, DEPTH, DEBUG } from '../config.js';
 import Player from '../entities/Player.js';
 import MovementSystem from '../systems/Movement.js';
+import Lighting from '../systems/Lighting.js';
 
 // Game: builds the world (tilemap, collisions), spawns the player and sets up
 // the camera. Per-frame movement logic lives in Player + MovementSystem.
@@ -13,6 +14,9 @@ export default class Game extends Phaser.Scene {
     this.createMap();
     this.createPlayer();
     this.createCamera();
+
+    // Time-of-day lighting for the world (the UI scene is never tinted).
+    this.lighting = new Lighting(this, this.game.systems.time, this.player);
 
     // The UI (joystick, fullscreen button) is its own scene drawn on top, so it
     // is never affected by the world camera's zoom or scroll.
@@ -88,10 +92,25 @@ export default class Game extends Phaser.Scene {
   }
 
   update(time, delta) {
+    const { time: clock, energy, rest } = this.game.systems;
     this.player.update();
+
+    // Energy only changes while game time passes: 0 while a menu / activity /
+    // sleep has paused the clock, and the same per-frame cap as the clock.
+    const activeMs = clock.isPaused ? 0 : Math.min(delta, clock.maxFrameDeltaMs);
+    energy.update(activeMs, {
+      running: this.player.isRunning,
+      moving: this.player.isMoving,
+      resting: rest.active,
+    });
+
     // The one place the game clock is driven. It only advances while no menu /
     // activity / sleep has paused it; the player, physics and animations above
     // keep running regardless.
-    this.game.systems.time.update(delta);
+    clock.update(delta);
+
+    // Lighting follows the clock every frame, also while it is paused (e.g. a
+    // menu activity skipped time: the colour glides to the new time of day).
+    this.lighting.update(delta);
   }
 }
