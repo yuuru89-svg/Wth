@@ -87,7 +87,11 @@ export default class Game extends Phaser.Scene {
     this.cameras.main.setZoom(zoom);
   }
 
-  update() {
+  update(time, delta) {
     this.player.update();
+    // The one place the game clock is driven. It only advances while no menu /
+    // activity / sleep has paused it; the player, physics and animations above
+    // keep running regardless.
+    this.game.systems.time.update(delta);
   }
 }

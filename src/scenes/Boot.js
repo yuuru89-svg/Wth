@@ -1,5 +1,6 @@
-import { PLAYER } from '../config.js';
+import { PLAYER, FONT } from '../config.js';
 import { showFatal } from '../ui/fatal.js';
+import { createSystems } from '../systems/GameSystems.js';
 
 // Boot: loads every asset (with a loading bar), builds the animations, then
 // hands over to the Game scene.
@@ -28,7 +29,17 @@ export default class Boot extends Phaser.Scene {
 
   create() {
     this.createPlayerAnimations();
-    this.scene.start('Game');
+
+    // Game-wide systems (clock, calendar, sleep, activities, menus), created once.
+    if (!this.game.systems) this.game.systems = createSystems();
+
+    // Canvas text can't use a web font until the browser has loaded it, so wait
+    // (at most 3 s, then fall back to monospace) before the HUD is created.
+    const fontReady = document.fonts && document.fonts.load
+      ? document.fonts.load(`16px ${FONT.FAMILY.split(',')[0]}`).catch(() => {})
+      : Promise.resolve();
+    const timeout = new Promise((resolve) => setTimeout(resolve, 3000));
+    Promise.race([fontReady, timeout]).then(() => this.scene.start('Game'));
   }
 
   createLoadingBar() {

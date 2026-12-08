@@ -1,24 +1,43 @@
 import { UI, DEBUG } from '../config.js';
 import VirtualJoystick from '../ui/VirtualJoystick.js';
+import Hud from '../ui/Hud.js';
+import GameMenu from '../ui/GameMenu.js';
 
-// UI: screen-space overlay scene (joystick + fullscreen button). It runs in
-// parallel with the Game scene and has its own camera, so world zoom/scroll
-// never affects it.
+// UI: screen-space overlay scene (HUD, joystick, menu + fullscreen buttons).
+// It runs in parallel with the Game scene and has its own camera, so world
+// zoom/scroll never affects it.
 export default class UIScene extends Phaser.Scene {
   constructor() {
     super('UI');
   }
 
   create() {
+    const systems = this.game.systems;
+    this.systems = systems;
+
     this.joystick = new VirtualJoystick(this);
+    this.hud = new Hud(this, systems);
+    this.menu = new GameMenu(this, systems);
     this.createFullscreenButton();
+    this.createMenuButton();
     if (DEBUG) this.createDebugText();
+
+    // Opening a menu must stop the joystick (a finger may still be on it).
+    const onMenuOpen = () => this.joystick.reset();
+    systems.menus.on('open', onMenuOpen);
+
+    // Keyboard: M or ESC toggles the menu.
+    const kb = this.input.keyboard;
+    this.menuKeys = [kb.addKey('M', false), kb.addKey('ESC', false)];
+    this.menuKeys.forEach((k) => k.on('down', () => this.menu.toggle()));
 
     this.scale.on('resize', this.layout, this);
     this.events.once('shutdown', () => {
       this.scale.off('resize', this.layout, this);
       this.scale.off('enterfullscreen', this.onFullscreenChange, this);
       this.scale.off('leavefullscreen', this.onFullscreenChange, this);
+      systems.menus.off('open', onMenuOpen);
+      systems.menus.closeAll();
     });
     this.layout(this.scale.gameSize);
   }
@@ -36,6 +55,31 @@ export default class UIScene extends Phaser.Scene {
     if (this.fsButton.input && this.fsButton.input.hitArea) {
       this.fsButton.input.hitArea.setSize(s + 16, s + 16);
     }
+
+    // Menu button sits just left of the fullscreen button.
+    this.menuButton.setPosition(x - s - UI.BUTTON_MARGIN, y);
+
+    this.hud.layout(width, height);
+    if (this.debugText) this.debugText.setPosition(8, this.hud.bottom + 6);
+    this.menu.relayout();
+  }
+
+  // ---- Menu button ----------------------------------------------------------
+  // Three bars ("hamburger"). Opens the menu, which pauses the game clock.
+  createMenuButton() {
+    const s = UI.BUTTON_SIZE;
+    const c = this.add.container(0, 0).setDepth(UI.DEPTH);
+    const bg = this.add.graphics();
+    bg.fillStyle(0x000000, 0.35).fillRoundedRect(-s / 2, -s / 2, s, s, 12);
+    bg.lineStyle(2, 0xffffff, 0.5).strokeRoundedRect(-s / 2, -s / 2, s, s, 12);
+    const bars = this.add.graphics();
+    bars.fillStyle(0xffffff, 0.9);
+    [-8, -1, 6].forEach((dy) => bars.fillRect(-12, dy, 24, 4));
+    c.add([bg, bars]);
+    c.setSize(s + 16, s + 16);
+    c.setInteractive({ useHandCursor: true });
+    c.on('pointerup', () => this.menu.toggle());
+    this.menuButton = c;
   }
 
   // ---- Fullscreen button ----------------------------------------------------

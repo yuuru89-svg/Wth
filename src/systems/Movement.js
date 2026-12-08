@@ -27,6 +27,10 @@ export default class MovementSystem {
   }
 
   getVector(out = new Phaser.Math.Vector2()) {
+    // 0) While a menu is open the player stands still (keys held when it opened are ignored).
+    const systems = this.scene.game.systems;
+    if (systems && systems.menus.isOpen) return out.set(0, 0);
+
     // 1) Keyboard has priority (desktop testing).
     let x = 0;
     let y = 0;
